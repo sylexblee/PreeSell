@@ -1,0 +1,214 @@
+﻿@page "/MyProfile"
+@using System.ComponentModel.DataAnnotations
+@using AntDesign
+@using Application.Web.Authentication
+@using Application.Web.Modules.Base.Components.Card
+@using Application.Web.Modules.Profile.Components
+@using DbAccess.Classifieds.Context
+@using Interactions.Classifieds.Users.Commands
+@using Interactions.Classifieds.Users.Queries.Dto
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.EntityFrameworkCore
+@using PSC.Blazor.Components.Icons
+
+@inject IDbContextFactory<ClassifiedsContext> DbContextFactory
+@inject NavigationManager NavigationManager
+@inject INotificationService NotificationService
+@inject UserProfileService UserProfileService
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@attribute [Authorize]
+
+<PageTitleSection
+    PadTop
+    Title="@PageTitle" />
+
+<PageContentSection Spans="[5, 14, 5]">
+    <LeftContent>
+        @if (userProfile is not null)
+        {
+            <PrivateUserProfileSidebar
+                UserProfile="@userProfile"
+                ComponentSelection="@ComponentSelection" />
+        }
+    </LeftContent>
+    <ChildContent>
+        <SimpleCard>
+            @if (userProfile is not null && userProfileEditModel is not null)
+            {
+                <Form
+                    Model="@userProfile"
+                    Layout="FormLayout.Vertical"
+                    Style="width: 100%;"
+                    Onfinish="@(async () => await OnValidSubmit())">
+                    <FormItem Label="E-Mail Adresse">
+                        <Input
+                            Disabled
+                            Placeholder="E-Mail Adresse"
+                            @bind-Value="@userProfileEditModel.Email">
+                    </FormItem>
+                    <FormItem Label="Vorname">
+                        <Input
+                            Disabled
+                            Placeholder="Vorname"
+                            @bind-Value="@userProfileEditModel.FirstName">
+                    </FormItem>
+                    <FormItem Label="Nachname">
+                        <Input
+                            Disabled
+                            Placeholder="Nachname"
+                            @bind-Value="@userProfileEditModel.LastName">
+                    </FormItem>
+                    <FormItem Label="Benutzername">
+                        <Input
+                            Placeholder="Benutzername"
+                            @bind-Value="@userProfileEditModel.Username">
+                    </FormItem>
+                    <FormItem Label="Land">
+                        <RadioGroup @bind-Value="@userProfileEditModel.CountryCode">
+                            @foreach (var country in GlobalVariables.AvailableCountries)
+                            {
+                                <Radio
+                                    RadioButton
+                                    Value="country.Alpha3">
+                                    <SVGFlag
+                                        CountryCode="@country.Alpha2"
+                                        FlagType="@country.Type"
+                                        Width="21"
+                                        Height="14" />
+                                    @country.Label
+                                </Radio>
+                            }
+                        </RadioGroup>
+                    </FormItem>
+                    <FormItem Label="Postleitzahl">
+                        <Input
+                            Placeholder="PLZ"
+                            @bind-Value="@userProfileEditModel.ZipCode">
+                    </FormItem>
+                    <FormItem Label="Stadt">
+                        <Input
+                            Placeholder="Stadt"
+                            @bind-Value="@userProfileEditModel.City">
+                    </FormItem>
+                    <FormItem>
+                        <AntDesign.Button
+                            Type="ButtonType.Primary"
+                            HtmlType="submit">
+                            Speichern
+                        </AntDesign.Button>
+                    </FormItem>
+                </Form>
+            }
+        </SimpleCard>
+    </ChildContent>
+</PageContentSection>
+
+@code {
+    private PrivateUserProfileDto? userProfile;
+
+    private bool profileWasIncomplete;
+
+    private const string ComponentSelection = "MyProfile";
+    private const string PageTitle = "Mein Profil";
+    private UserProfileEditModel? userProfileEditModel;
+
+    public class UserProfileEditModel
+    {
+        [Required(ErrorMessage = "Benutzername darf nicht leer sein!")]
+        public required string Username;
+
+        [Required(ErrorMessage = "E-Mail Adresse darf nicht leer sein!")]
+        public required string Email;
+
+        [Required(ErrorMessage = "Vorname darf nicht leer sein!")]
+        public required string FirstName;
+
+        [Required(ErrorMessage = "Nachname darf nicht leer sein!")]
+        public required string LastName;
+
+        [Required(ErrorMessage = "Land muss ausgewählt werden!")]
+        public required string CountryCode;
+
+        [Required(ErrorMessage = "Postleitzahl darf nicht leer sein!")]
+        public required string ZipCode;
+
+        [Required(ErrorMessage = "Stadt darf nicht leer sein!")]
+        public required string City;
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await PrepareUserData();
+        await ShowCountryNotification();
+    }
+
+    private async Task PrepareUserData()
+    {
+        userProfile ??= await UserProfileService.FetchPrivateUserProfile();
+        if (userProfile is null) return;
+
+        profileWasIncomplete = string.IsNullOrWhiteSpace(userProfile.CountryCode) || string.IsNullOrWhiteSpace(userProfile.ZipCode) || string.IsNullOrWhiteSpace(userProfile.City);
+        userProfileEditModel = new UserProfileEditModel
+                               {
+                                   Username = userProfile.Username,
+                                   FirstName = userProfile.FirstName,
+                                   LastName = userProfile.LastName,
+                                   ZipCode = userProfile.ZipCode,
+                                   City = userProfile.City,
+                                   CountryCode = userProfile.CountryCode,
+                                   Email = userProfile.Email
+                               };
+    }
+
+    private async Task ShowCountryNotification()
+    {
+        if (userProfile is null) return;
+
+
+        if (profileWasIncomplete)
+        {
+            RenderFragment close = @<div></div>;
+            await NotificationService.Info(
+                new NotificationConfig
+                {
+                    Message = "Bitte vervollständigen Sie Ihre Länderangaben.",
+                    Duration = 0,
+                    CloseIcon = close
+                });
+        }
+    }
+
+    private async Task OnValidSubmit()
+    {
+        await using var context = await DbContextFactory.CreateDbContextAsync();
+
+        var command = new UpdateUserProfileCommand(context);
+
+        if (userProfile is null || userProfileEditModel is null) return;
+
+        try
+        {
+            await command.Execute(new UpdateUserProfileArgs(userProfile.Id, userProfileEditModel.Username, userProfileEditModel.Email, userProfileEditModel.FirstName, userProfileEditModel.LastName, userProfileEditModel.CountryCode, userProfileEditModel.ZipCode, userProfileEditModel.City));
+
+            await NotificationService.Success(
+                new NotificationConfig
+                {
+                    Message = "Änderungen erfolgreich gespeichert!"
+                });
+
+            if (profileWasIncomplete)
+            {
+                NavigationManager.NavigateTo("/", true);
+            }
+        }
+        catch (Exception ex)
+        {
+            await NotificationService.Error(
+                new NotificationConfig
+                {
+                    Message = ex.Message
+                });
+        }
+    }
+
+}

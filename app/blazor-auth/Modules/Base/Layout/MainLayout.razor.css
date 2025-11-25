@@ -1,0 +1,9 @@
+.mainBody {
+    display: grid;
+    min-height: 100%;
+    grid: auto / 0 minmax(535px, 1fr) 0;
+}
+
+.content {
+    grid-column: 1 / 3;
+}

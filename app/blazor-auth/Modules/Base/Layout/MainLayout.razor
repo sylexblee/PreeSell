@@ -1,0 +1,46 @@
+﻿@using AntDesign
+@using Application.Web.Authentication
+@using BytexDigital.Blazor.Components.CookieConsent
+@using Interactions.Classifieds.Users.Queries.Dto
+@inherits LayoutComponentBase
+
+@inject CookieConsentService CookieService
+@inject UserProfileService UserProfileService
+@inject NavigationManager NavigationManager
+
+<AntContainer @rendermode="InteractiveServer" />
+<PageTitle>PreeSell</PageTitle>
+<div class="mainBody">
+    <MainAppBar />
+
+    <div class="content">
+        @Body
+    </div>
+
+    <MainFooter />
+</div>
+
+@code
+{
+    private PrivateUserProfileDto? userProfile;
+
+    protected override async Task OnInitializedAsync()
+    {
+        userProfile = await UserProfileService.FetchPrivateUserProfile();
+    
+        if (userProfile is null) return;
+    
+        if ((string.IsNullOrWhiteSpace(userProfile.CountryCode)
+             || string.IsNullOrWhiteSpace(userProfile.ZipCode)
+             || string.IsNullOrWhiteSpace(userProfile.City))
+            && !NavigationManager.Uri.Equals($"{NavigationManager.BaseUri}MyProfile"))
+        {
+            NavigationManager.NavigateTo("/MyProfile");
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        await CookieService.ShowConsentModalAsync(false);
+    }
+}

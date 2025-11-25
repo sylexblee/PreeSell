@@ -1,0 +1,121 @@
+﻿@page "/MyProfile/Classifieds"
+@using AntDesign
+@using Application.Web.Authentication
+@using Application.Web.Modules.Profile.Components
+@using Core.Classifieds.Classified.Value
+@using DbAccess.Classifieds.Context
+@using Interactions.Classifieds.Classifieds.Commands
+@using Interactions.Classifieds.Classifieds.Queries
+@using Interactions.Classifieds.Classifieds.Queries.Dto
+@using Interactions.Classifieds.Users.Queries.Dto
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.EntityFrameworkCore
+@inject IDbContextFactory<ClassifiedsContext> DbContextFactory
+@inject NavigationManager NavigationManager
+@inject UserProfileService UserProfileService
+@rendermode InteractiveServer
+@attribute [Authorize]
+
+<PageTitleSection PadTop Title="@pageTitle" />
+
+<PageContentSection Spans="[5, 16, 3]">
+    <LeftContent>
+        @if (userProfile is not null)
+        {
+            <PrivateUserProfileSidebar UserProfile="@userProfile"
+                                       ComponentSelection="@ComponentSelection" />
+        }
+    </LeftContent>
+    <ChildContent>
+        <Checkbox @bind-Checked="showSoldClassifieds">
+            Verkaufte Anzeigen einblenden
+        </Checkbox>
+        @if (userProfile is not null)
+        {
+            <div>
+                @foreach (var classified in classifieds)
+                {
+                    @if (!classified.Status.Equals(ClassifiedStatus.Sold)
+                         || (showSoldClassifieds && classified.Status.Equals(ClassifiedStatus.Sold)))
+                    {
+                        <PrivateUserProfileManageClassifiedCard @key="classified.Id"
+                                                                AuthorizedUserId="userProfile.Id"
+                                                                Classified="classified"
+                                                                EditClassified="EditClassified"
+                                                                ArchiveClassified="ArchiveClassified"
+                                                                SoldClassified="SetClassifiedSold" />
+                    }
+                }
+            </div>
+        }
+    </ChildContent>
+</PageContentSection>
+
+@code {
+    private PrivateUserProfileDto? userProfile;
+
+    private string pageTitle = "Meine Anzeigen ( )";
+    private const string ComponentSelection = "MyProfile/Classifieds";
+    private ClassifiedUserManagementCardDto[] classifieds = [];
+    private bool showSoldClassifieds;
+
+    protected override async Task OnInitializedAsync()
+    {
+        userProfile ??= await UserProfileService.FetchPrivateUserProfile();
+        if (userProfile is null) return;
+
+        await FetchUserClassifieds();
+        pageTitle = $"Meine Anzeigen ({classifieds.Length})";
+    }
+
+    private async Task FetchUserClassifieds()
+    {
+        if (userProfile is null) return;
+        await using var context = await DbContextFactory.CreateDbContextAsync();
+        var query = new FetchClassifiedsManagementPreviewsQuery(context);
+
+        classifieds = (await query.Execute(new FetchClassifiedsManagementPreviewsParams(userProfile.Id))).ToArray();
+    }
+
+    private void EditClassified(Guid classifiedId)
+    {
+        NavigationManager.NavigateTo($"Classifieds/Edit/{classifiedId}", true);
+    }
+
+    private bool VerifyUserProfile(Guid classifiedId)
+    {
+        return userProfile is not null
+               && userProfile.Id == classifieds
+                   .First(c => c.Id == classifiedId)
+                   .UserProfileId;
+    }
+
+    private async Task ArchiveClassified(Guid classifiedId)
+    {
+        if (!VerifyUserProfile(classifiedId))
+        {
+            return;
+        }
+
+        await using var context = await DbContextFactory.CreateDbContextAsync();
+        var command = new ArchiveClassifiedCommand(context);
+
+        await command.Execute(new ArchiveClassifiedArgs(classifiedId, userProfile!.Id));
+        await FetchUserClassifieds();
+    }
+
+    private async Task SetClassifiedSold(Guid classifiedId)
+    {
+        if (!VerifyUserProfile(classifiedId))
+        {
+            return;
+        }
+
+        await using var context = await DbContextFactory.CreateDbContextAsync();
+        var command = new SetClassifiedSoldCommand(context);
+
+        await command.Execute(new SetClassifiedSoldArgs(classifiedId, userProfile!.Id));
+        await FetchUserClassifieds();
+    }
+
+}

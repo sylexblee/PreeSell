@@ -1,0 +1,95 @@
+# Reverse Proxy fuer Keycloak auf prod-idp-01
+# === Deaktiviert: Keycloak (vormals unter auth.preesell.com) ===
+# https://auth.preesell.com {
+#   reverse_proxy http://10.10.0.3:8080 {
+#   }
+#   tls support@preesell.com
+# }
+
+# Statische Platzhalter-Seite fuer Maintenance at preesell.com
+#https://preesell.com, https://preesell.at, https://preesell.de, https://preesell.net, https://preesell.earth {
+#  root * /var/www/preesell/html
+#  file_server
+#  tls support@preesell.com
+#}
+
+# Reverse Proxy für preesell.com
+https://preesell.com, https://preesell.at, https://preesell.de, https://preesell.net, https://preesell.earth {
+	reverse_proxy 10.10.0.2:8080
+
+	tls support@preesell.com
+
+	header {
+		Strict-Transport-Security "max-age=31536000;"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+	}
+}
+
+# Reverse-Proxy für Zitadel (Core + Login-UI) auf prod-idp-01
+https://auth.preesell.com {
+	encode zstd gzip
+	tls support@preesell.com
+
+	# Login UI – Route für Login V2 (Pfad-basiert)
+	reverse_proxy /ui/v2/login/* http://10.10.0.3:3000
+	#reverse_proxy /ui/* http://10.10.0.3:3000
+
+	# Alle anderen Endpunkte → Zitadel Core
+	reverse_proxy h2c://10.10.0.3:8080
+}
+
+# Reverse-Proxy für Zitadel (Core + Login-UI) auf test-idp-01
+#https://sso.preesell.com {
+#encode zstd gzip
+#tls support@preesell.com
+
+# Login UI – Route für Login V2 (Pfad-basiert)
+#	reverse_proxy /ui/v2/login/* http://10.10.0.6:3000
+
+# Alle anderen Endpunkte → Zitadel Core
+#	reverse_proxy h2c://10.10.0.6:8080
+#}
+
+https://sso.preesell.com {
+	encode zstd gzip
+	tls support@preesell.com
+
+	@login_v2 {
+		path /ui/v2/*
+	}
+	handle @login_v2 {
+		reverse_proxy 10.10.0.6:3000
+	}
+
+	handle {
+		reverse_proxy h2c://10.10.0.6:8080
+	}
+}
+# Reverse Proxy für happyheadshot.preesell.com
+https://happyheadshot.preesell.com {
+	reverse_proxy 10.10.0.4:8080
+
+	tls support@preesell.com
+
+	header {
+		Strict-Transport-Security "max-age=31536000;"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+	}
+}
+# Reverse Proxy für Flarum auf prod-app-01
+https://forum.preesell.com {
+	reverse_proxy 10.10.0.2:8888
+
+	tls support@preesell.com
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "SAMEORIGIN"
+		X-XSS-Protection "1; mode=block"
+	}
+}
